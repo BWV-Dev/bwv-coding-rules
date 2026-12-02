@@ -19,6 +19,8 @@
 
 [**8. Confirm the data loading strategy for screens with large data**](#8-confirm-the-data-loading-strategy-for-screens-with-large-data)
 
+[**9. Manage transaction ownership and rollback**](#9-manage-transaction-ownership-and-rollback)
+
 <br>
 
 ## 1. The event does not load jQuery in HTML
@@ -521,6 +523,81 @@ High-risk screens when applying infinite scroll
 | - | - |
 | Inline input + save the whole list | Rows that are not loaded yet do not exist in the DOM, so their values are not posted to the server → data loss on save |
 | Select box / "select all" checkbox | The meaning of "all" becomes ambiguous: only the loaded rows, or all rows matching the search condition? |
+
+</td>
+</tr>
+</table>
+<br>
+
+## 9. Manage transaction ownership and rollback
+
+Building the response failed after the transaction had committed. The `catch` block then tried to roll back the finished transaction, and the log showed only the rollback error, hiding the original failure.
+
+<table>
+<tr id="9.1">
+<td width="5%">
+
+**9.1**
+
+</td>
+<td width="50%">
+
+**The caller that opens a transaction owns its commit and rollback.** A helper that receives the transaction performs its work and lets errors propagate. This lets the caller roll back all changes if a later step fails.
+
+</td>
+<td width="45%">
+
+```javascript
+// Bad
+async function saveItem(item, tx) {
+  await tx.insert(item);
+  await tx.commit(); // The caller may still have work to do.
+}
+
+// Good
+async function saveItem(item, tx) {
+  await tx.insert(item);
+}
+```
+
+</td>
+</tr>
+<tr id="9.2">
+<td width="5%">
+
+**9.2**
+
+</td>
+<td width="50%">
+
+**Commit before post-processing.** Keep only the reads and writes that must succeed together inside the `try` block whose `catch` rolls back the transaction. After commit, build the response outside that `try` block, including any reads used only to format the response.
+
+</td>
+<td width="45%">
+
+```javascript
+// Bad
+const tx = await db.begin();
+try {
+  await saveItem(item, tx);
+  await tx.commit();
+  return await buildResponse(item);
+} catch (error) {
+  await tx.rollback(); // Also runs if buildResponse fails.
+  throw error;
+}
+
+// Good
+const tx = await db.begin();
+try {
+  await saveItem(item, tx);
+} catch (error) {
+  await tx.rollback();
+  throw error;
+}
+await tx.commit();
+return buildResponse(item);
+```
 
 </td>
 </tr>
