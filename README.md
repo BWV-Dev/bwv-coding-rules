@@ -18,5 +18,6 @@
 ## 3. Guidelines
 - [**Dependency Upgrade**](./Guidelines/DependencyUpgradeGuideline.md)
 - [**Hide Version Information**](./Guidelines/HideVersionInfoGuideline.md)
+- [**Secret Management**](./Guidelines/SecretManagementGuideline.md)
 - [**Infisical**](./Guidelines/InfisicalGuideline.md)
 - [**Claude Code Auto Mode**](./Guidelines/ClaudeCodeAutoModeGuideline.md)
