@@ -48,7 +48,7 @@ The goal is to standardize branch usage, ensure that code is reviewed before rel
 | 2 | **Branch names:** use `issue/<redmine-id>` and `feature/<redmine-id>`. Follow the [branch naming rules](#3-branch-naming-rules) for Release and Hotfix branches. Example: `feature/123456`. |
 | 3 | **Commits:** follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) and BWV's additional rules in [section 4](#4-commit-rules). Example: `feat(auth): add login form` with the Redmine ticket URL at the end of the message. |
 | 4 | **Force pushes:** prohibited on shared branches. Allowed only on personal `issue/*` branches or personal `feature/*` branches for small tasks without an Issue branch, subject to [section 5](#5-force-push-rules). Use `--force-with-lease --force-if-includes`. |
-| 5 | **Releases:** after merging into `master`, create a `vX.Y.Z` tag. |
+| 5 | **Releases:** tag the validated `release/*` or `hotfix/*` commit as `vX.Y.Z` and deploy that tag to production before merging. |
 
 > **PR** is the term used throughout this document. It refers to a Pull Request on GitHub or a Merge Request on GitLab.
 
@@ -86,6 +86,13 @@ The goal is to standardize branch usage, ensure that code is reviewed before rel
 | `release/*` | Prepare and validate a release | `develop` (at the PM's request) | `master` + `develop` (through PRs) | Maintainer |
 | `hotfix/*` | Fix an urgent production issue | `master` (at the PM's request) | `master` + `develop` (through PRs) | Maintainer |
 
+| From | Into | Merge method |
+|---|---|---|
+| `issue/*` | `feature/*` | Merge commit, or squash if the completed task should be recorded as one commit |
+| `feature/*` | `develop` | Merge commit |
+| `release/*`, `hotfix/*` | `master` and `develop` | Merge commit for each PR to preserve the released commits on both branches |
+| `hotfix/*` | An open `release/*` | Merge commit |
+
 ```mermaid
 %%{init: {'gitGraph': {'mainBranchName': 'master'}}}%%
 gitGraph
@@ -101,16 +108,16 @@ gitGraph
   checkout develop
   merge feature id: "PR + review"
   branch release order: 2
-  commit id: "fix: bug found during testing"
+  commit id: "fix: bug found during testing" tag: "v1.1.0"
   checkout master
-  merge release tag: "v1.1.0"
+  merge release id: "merge release"
   checkout develop
   merge release id: "merge back"
   checkout master
   branch hotfix order: 1
-  commit id: "fix: urgent production issue"
+  commit id: "fix: urgent production issue" tag: "v1.1.1"
   checkout master
-  merge hotfix tag: "v1.1.1"
+  merge hotfix id: "merge hotfix into master"
   checkout develop
   merge hotfix id: "merge hotfix"
 ```
@@ -123,7 +130,7 @@ gitGraph
 4. **Review:** When the feature is complete, the Feature Owner opens a PR from `feature/*` to `develop`. The Code Reviewer reviews, approves, and merges it.
 5. **Verify on develop:** The Code Reviewer checks integration after merging. The people responsible for the Feature/Issue test again in the develop environment.
 6. **Prepare a release:** At the PM's request, the Maintainer creates `release/vX.Y.Z` from `develop` and deploys a build to staging for validation.
-7. **Release:** After validation and review are complete, release to production. The Maintainer opens PRs from `release/*` to `master` and from `release/*` to `develop`, merges them, and creates a `vX.Y.Z` tag.
+7. **Release:** After staging validation and review, the Maintainer tags the validated commit on `release/*` as `vX.Y.Z`. Deploy that tag to production, then merge `release/*` into `master` and `develop` through separate PRs using merge commits.
 
 **Small tasks without an Issue branch:** A Dev may work directly on a personal `feature/<redmine-id>` branch created from `develop` if they are the only person working on the task. When the task is complete, the Dev tests the changes and opens a PR into `develop`. The Code Reviewer still reviews, approves, and merges it as described in steps 4–5. If others work on the branch or use it as the base for other work, it becomes a shared Feature branch and force pushes are prohibited.
 
@@ -139,8 +146,8 @@ Use this workflow when a production issue requires an immediate fix.
 
 1. At the PM's request, the Maintainer creates `hotfix/*` from `master`.
 2. The Dev fixes the issue and commits on `hotfix/*` (usually `fix: ...`). The Code Reviewer reviews the changes.
-3. Build from the same source commit using each environment's configuration (debug **OFF**) and validate the builds.
-4. After the release, the Maintainer merges into `master` (creates a tag and increments PATCH, for example, `v1.1.0` → `v1.1.1`) and into `develop`.
+3. Validate the hotfix commit in staging with debug **OFF**. The Maintainer tags that commit with the next PATCH version (for example, `v1.1.0` → `v1.1.1`).
+4. Deploy that tag to production with debug **OFF**, then merge `hotfix/*` into `master` and `develop` through separate PRs using merge commits.
 5. Verify behavior in the develop environment.
 
 > If there is an open `release/*` branch that has not been merged, also merge the hotfix into that branch so the next release retains the fix.
@@ -153,7 +160,7 @@ Use this workflow when a production issue requires an immediate fix.
 
 Use [Conventional Branch](https://conventionalbranch.org/) as a reference and apply the BWV naming rules below. The `issue/` prefix and Redmine task numbers are BWV-specific conventions.
 
-`<redmine-id>` is the task number in Redmine (Redmine Task number).
+`<redmine-id>` is a positive Redmine task number with no leading zeros. For a refactoring task, use `feature/<redmine-id>` or `issue/<redmine-id>` and the `refactor` commit type.
 
 | Branch | Format | Example |
 |---|---|---|
@@ -161,31 +168,30 @@ Use [Conventional Branch](https://conventionalbranch.org/) as a reference and ap
 | Develop | `develop` | `develop` |
 | Feature | `feature/<redmine-id>` | `feature/123456` |
 | Issue | `issue/<redmine-id>` | `issue/123456` |
-| Refactor | `refactor/<redmine-id>` | `refactor/123456` |
 | Release | `release/vX.Y.Z` | `release/v1.2.0` |
 | Hotfix | `hotfix/<redmine-id>` (or a name agreed with the Project Manager) | `hotfix/123456` |
 
 **Rules:**
 
-- Use `/` to separate the branch type from its identifier. Branch name components may contain only lowercase letters `a-z`, digits `0-9`, and hyphens `-`. Dots `.` are allowed only in the version of a `release/*` branch.
-- Do not use uppercase letters, `_`, spaces, Vietnamese characters with diacritics, or consecutive hyphens `--`. Descriptions must not start or end with `-`.
+- Use `/` to separate the branch type from its identifier. Use dots `.` only in the version of a `release/*` branch.
 - If a Redmine ticket is not yet available for a hotfix, the branch creation date may be used, for example, `hotfix/20260925`.
 - MAJOR, MINOR, and PATCH numbers in Release branch names must not have leading zeros. For example, use `release/v1.2.0`, not `release/v01.2.0`.
-- Agree on any alternative naming with the PM at project kick-off, document it in the project's README, and follow the character rules above.
+- Agree on any alternative naming with the PM at project kick-off and document it in the project's README. Use lowercase ASCII letters and digits in each component. If the format includes a description, separate its words with single hyphens (for example, `retry-payment`).
 
 | ✅ Correct | ❌ Incorrect | Reason |
 |---|---|---|
 | `issue/123456` | `Issue/123456` | Uppercase letters |
 | `feature/123456` | `feature-123456` | Missing `/` |
+| `issue/123` | `issue/0123` | Leading zero in the Redmine task number |
 | `release/v1.2.0` | `release/1.2` | Missing `v` and the PATCH number |
 
 Regex for validating the default branch naming format (for CI or Git hooks):
 
 ```text
-^(master|develop|(feature|issue|refactor|hotfix)/[0-9]+|release/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$
+^(master|develop|(feature|issue|hotfix)/[1-9][0-9]*|release/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$
 ```
 
-The regex checks that Feature/Issue/Refactor branches use task numbers, Hotfix branches have numeric identifiers, and Release branches have all three version components without leading zeros. Projects with naming exceptions agreed with the PM must update their validation rules accordingly.
+The regex checks that Feature, Issue, and Hotfix branch identifiers are positive numbers without leading zeros, and Release branches have all three version components without leading zeros. Projects with naming exceptions agreed with the PM must update their validation rules accordingly.
 
 <p align="right">(<a href="#table-of-contents">back to top</a>)</p>
 
@@ -241,7 +247,7 @@ Parts in `[...]` are optional. Do not include the square brackets in the message
 4. Always include the full Redmine ticket URL at the end of the message, separated from the preceding content by one blank line. For multiple tickets, put each URL on a separate line.
 5. **Each commit must serve one purpose that can be reviewed independently**, including related tests and documentation where needed. Split unrelated changes into separate commits.
 6. **Revert:** Use `git revert <sha>`, change the header to `revert: <original header>`, keep the `This reverts commit <sha>.` line, and add the Redmine ticket URL.
-7. **Squash merge:** The person merging must make the squash commit message follow the convention. Keep merge commit messages generated by GitHub/GitLab unchanged.
+7. **Squash merge:** When squashing a completed `issue/*` into `feature/*` as allowed in [section 2.1](#21-branch-overview), the Feature Owner writes a squash commit message that follows section 4, including the Redmine URL. Keep merge commit messages generated by GitHub/GitLab unchanged.
 8. **When a commit message is incorrect:**
     - Unpushed commits: use `git commit --amend` for the latest commit or `git rebase -i`.
     - Pushed commits: rewrite history only on a personal branch that meets the conditions in [section 5](#5-force-push-rules), while the PR is neither approved nor merged. On shared branches, preserve history and add clarification to the PR or a subsequent commit; do not amend/rebase pushed commits.
@@ -313,6 +319,8 @@ With the command above, `--force-with-lease` compares the remote ref with the lo
 | `release/*`, `hotfix/*`, and shared `feature/*` branches | Block force pushes and deletion |
 | Personal `feature/*` branches for small tasks without Issue branches | Configure an exception for the specific branch and its owner, subject to the force push conditions above |
 
+Where the platform supports target-branch rulesets, allow only merge commits for PRs into `master`, `develop`, and `release/*`. Allow merge commits and squash merges for PRs into `feature/*`. If the platform cannot enforce merge methods per target branch, the person merging must check the method against [section 2.1](#21-branch-overview).
+
 The Maintainer must check the applicable protection rules to ensure that general rules do not block the personal Feature branch exception. Do not allow force pushes for all `feature/*` branches. Restore the force push restriction when a branch becomes shared.
 
 <p align="right">(<a href="#table-of-contents">back to top</a>)</p>
@@ -321,8 +329,8 @@ The Maintainer must check the applicable protection rules to ensure that general
 
 ## 6. Tags and Versions
 
-- After merging `release/*` or `hotfix/*` into `master`, the Maintainer creates a `vX.Y.Z` tag following [Semantic Versioning](https://semver.org/).
-- Use an annotated tag: `git tag -a v1.2.0 -m "Release v1.2.0"`, then `git push origin v1.2.0`.
+- Before production deployment and the merges into `master` and `develop`, the Maintainer creates an annotated `vX.Y.Z` tag on the exact `release/*` or `hotfix/*` commit validated in staging. Choose the version using [Semantic Versioning](https://semver.org/).
+- Use the commit SHA from the validated staging build in `git tag -a v1.2.0 <validated-commit-sha> -m "Release v1.2.0"`, then publish the tag with `git push origin v1.2.0`.
 - Choose the version based on commits since the previous release:
 
 | Commits Include | Increment | Example |
@@ -345,7 +353,7 @@ The Maintainer must check the applicable protection rules to ensure that general
 | Feature (if available) | `feature/*` | Check integration for the feature |
 | Develop | `develop` | Verify after merging |
 | Staging | `release/*` or `hotfix/*` | Simulate production; debug **OFF** |
-| Production | `release/*` or `hotfix/*` (the version validated before release) | Debug **OFF** |
+| Production | `vX.Y.Z` tag on the release or hotfix commit validated in staging | Debug **OFF** |
 | Hotfix (if available) | `hotfix/*` | Debug **OFF** |
 
 Staging and production builds for **the same Release/Hotfix** must use the same source commit and differ only in environment configuration. Code on Feature and Develop branches may differ from the release version because it is at a different stage of development.
@@ -411,9 +419,13 @@ export default {
   plugins: [{
     rules: {
       'redmine-url': ({ raw = '' }) => {
-        const blocks = raw.trimEnd().split(/\r?\n\r?\n/);
+        const message = raw.split(/^# -+ >8 -+\r?$/m)[0]
+          .split(/\r?\n/)
+          .filter(line => !line.startsWith('#'))
+          .join('\n');
+        const blocks = message.trimEnd().split(/\n{2,}/);
         return [
-          blocks.length > 1 && blocks.at(-1).split(/\r?\n/).every(line => redmineUrl.test(line)),
+          blocks.length > 1 && blocks.at(-1).split('\n').every(line => redmineUrl.test(line)),
           'end the message with Redmine ticket URLs after a blank line',
         ];
       },
@@ -426,7 +438,7 @@ export default {
 };
 ```
 
-The URL rule checks the format and placement of the URLs; it does not check whether the tickets exist or can be accessed.
+The URL rule checks the format and placement of the URLs. With Git's default comment character (`#`), it ignores editor comments and the diff that `git commit -v` appends below the scissors line. Ticket existence and access are outside the scope of this check.
 
 ### 8.4 References
 
